@@ -1,28 +1,79 @@
 <!DOCTYPE html>
 <html>
-<head><title>Chat</title></head>
+<head>
+  <title>Realtime Chat</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; }
+    #chat { display: none; }
+    #layout { display: flex; gap: 20px; }
+    #messages { flex: 1; height: 350px; overflow-y: auto; border: 1px solid #ccc; padding: 8px; list-style: none; margin: 0; }
+    #users { width: 150px; }
+    .notice { color: gray; font-style: italic; }
+  </style>
+</head>
 <body>
-  <ul id="messages"></ul>
-  <input id="input" placeholder="Type a message" autocomplete="off" />
-  <button id="send">Send</button>
+  <div id="login">
+    <h2>Join chat</h2>
+    <input id="username" placeholder="Username" />
+    <select id="room">
+      <option>general</option>
+      <option>music</option>
+      <option>tech</option>
+    </select>
+    <button id="join">Join</button>
+  </div>
+
+  <div id="chat">
+    <h2 id="roomTitle"></h2>
+    <div id="layout">
+      <ul id="messages"></ul>
+      <div id="users"><b>Online</b><ul id="userList"></ul></div>
+    </div>
+    <input id="input" placeholder="Type a message" autocomplete="off" />
+    <button id="send">Send</button>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
-    const messages = document.getElementById("messages");
-    const input = document.getElementById("input");
+    const $ = (id) => document.getElementById(id);
 
-    document.getElementById("send").onclick = () => {
-      if (input.value.trim()) {
-        socket.emit("chat", input.value);
-        input.value = "";
-      }
+    $("join").onclick = () => {
+      const username = $("username").value.trim();
+      if (!username) return;
+      socket.emit("join", { username, room: $("room").value });
+      $("login").style.display = "none";
+      $("chat").style.display = "block";
+      $("roomTitle").textContent = "#" + $("room").value;
     };
 
-    socket.on("chat", (text) => {
+    function addMessage(text, cls) {
       const li = document.createElement("li");
-      li.textContent = text; // textContent prevents XSS
-      messages.appendChild(li);
+      li.textContent = text;
+      if (cls) li.className = cls;
+      $("messages").appendChild(li);
+      $("messages").scrollTop = $("messages").scrollHeight;
+    }
+
+    function send() {
+      const text = $("input").value.trim();
+      if (text) { socket.emit("chat", text); $("input").value = ""; }
+    }
+    $("send").onclick = send;
+    $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+
+    socket.on("chat", (m) => {
+      const time = new Date(m.time).toLocaleTimeString();
+      addMessage(`[${time}] ${m.user}: ${m.text}`);
+    });
+    socket.on("notice", (t) => addMessage(t, "notice"));
+    socket.on("users", (list) => {
+      $("userList").innerHTML = "";
+      list.forEach((name) => {
+        const li = document.createElement("li");
+        li.textContent = name;
+        $("userList").appendChild(li);
+      });
     });
   </script>
 </body>
