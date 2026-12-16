@@ -7,17 +7,43 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static("public")); // serves public/index.html
+app.use(express.static("public"));
+
+async function sendUsers(room) {
+  const sockets = await io.in(room).fetchSockets();
+  io.to(room).emit("users", sockets.map((s) => s.data.username));
+}
 
 io.on("connection", (socket) => {
-  console.log("User connected:", socket.id);
+  socket.on("join", ({ username, room }) => {
+    username = String(username || "").trim().slice(0, 20);
+    room = String(room || "general").trim().slice(0, 30);
+    if (!username) return;
+
+    socket.data.username = username;
+    socket.data.room = room;
+    socket.join(room);
+
+    socket.to(room).emit("notice", `${username} joined`);
+    sendUsers(room);
+  });
 
   socket.on("chat", (text) => {
-    io.emit("chat", text); // send to EVERYONE
+    const { username, room } = socket.data;
+    if (!username || !room) return;
+
+    text = String(text || "").trim();
+    if (!text || text.length > 500) return;
+
+    io.to(room).emit("chat", { user: username, text, time: Date.now() });
   });
 
   socket.on("disconnect", () => {
-    console.log("User disconnected:", socket.id);
+    const { username, room } = socket.data;
+    if (username && room) {
+      socket.to(room).emit("notice", `${username} left`);
+      sendUsers(room);
+    }
   });
 });
 
