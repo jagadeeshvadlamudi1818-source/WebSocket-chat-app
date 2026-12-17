@@ -67,6 +67,10 @@
       addMessage(`[${time}] ${m.user}: ${m.text}`);
     });
     socket.on("notice", (t) => addMessage(t, "notice"));
+
+    socket.on("history", (list) => {
+  list.forEach((m) => addMessage(`${m.username}: ${m.text}`));
+});
     socket.on("users", (list) => {
       $("userList").innerHTML = "";
       list.forEach((name) => {

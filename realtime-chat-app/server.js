@@ -1,13 +1,40 @@
 require("dotenv").config();
 const express = require("express");
 const http = require("http");
+const path = require("path");
 const { Server } = require("socket.io");
+const Database = require("better-sqlite3");
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static("public"));
+const db = new Database(path.join(__dirname, "chat.db"));
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room TEXT NOT NULL,
+    username TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+
+const insertMessage = db.prepare(`
+  INSERT INTO messages (room, username, text)
+  VALUES (?, ?, ?)
+`);
+
+const getRecentMessages = db.prepare(`
+  SELECT id, room, username, text, created_at
+  FROM messages
+  WHERE room = ?
+  ORDER BY id DESC
+  LIMIT 50
+`);
+
+app.use(express.static(path.join(__dirname, "public")));
 
 async function sendUsers(room) {
   const sockets = await io.in(room).fetchSockets();
@@ -24,6 +51,10 @@ io.on("connection", (socket) => {
     socket.data.room = room;
     socket.join(room);
 
+    // send last 50 messages only to this user
+    const history = getRecentMessages.all(room).reverse();
+    socket.emit("history", history);
+
     socket.to(room).emit("notice", `${username} joined`);
     sendUsers(room);
   });
@@ -35,6 +66,7 @@ io.on("connection", (socket) => {
     text = String(text || "").trim();
     if (!text || text.length > 500) return;
 
+    insertMessage.run(room, username, text); // save to chat.db
     io.to(room).emit("chat", { user: username, text, time: Date.now() });
   });
 
