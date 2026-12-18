@@ -42,6 +42,8 @@ async function sendUsers(room) {
 }
 
 io.on("connection", (socket) => {
+  let recentTimes = [];
+
   socket.on("join", ({ username, room }) => {
     username = String(username || "").trim().slice(0, 20);
     room = String(room || "general").trim().slice(0, 30);
@@ -51,7 +53,7 @@ io.on("connection", (socket) => {
     socket.data.room = room;
     socket.join(room);
 
-    // send last 50 messages only to this user
+  
     const history = getRecentMessages.all(room).reverse();
     socket.emit("history", history);
 
@@ -66,8 +68,22 @@ io.on("connection", (socket) => {
     text = String(text || "").trim();
     if (!text || text.length > 500) return;
 
+    
+    const now = Date.now();
+    recentTimes = recentTimes.filter((t) => now - t < 10000);
+    if (recentTimes.length >= 5) {
+      return socket.emit("notice", "Slow down: max 5 messages per 10 seconds");
+    }
+    recentTimes.push(now);
+
     insertMessage.run(room, username, text); // save to chat.db
     io.to(room).emit("chat", { user: username, text, time: Date.now() });
+  });
+
+ 
+  socket.on("typing", () => {
+    const { username, room } = socket.data;
+    if (username && room) socket.to(room).emit("typing", username);
   });
 
   socket.on("disconnect", () => {

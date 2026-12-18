@@ -27,6 +27,7 @@
     <h2 id="roomTitle"></h2>
     <div id="layout">
       <ul id="messages"></ul>
+      <input id="input" placeholder="Type a message" autocomplete="off" />
       <div id="users"><b>Online</b><ul id="userList"></ul></div>
     </div>
     <input id="input" placeholder="Type a message" autocomplete="off" />
@@ -67,9 +68,28 @@
       addMessage(`[${time}] ${m.user}: ${m.text}`);
     });
     socket.on("notice", (t) => addMessage(t, "notice"));
+   
+    let lastTyping = 0;
+$("input").addEventListener("input", () => {
+  const now = Date.now();
+  if (now - lastTyping > 1000) {
+    socket.emit("typing");
+    lastTyping = now;
+  }
+});
+
+let typingTimer;
+socket.on("typing", (name) => {
+  $("typing").textContent = `${name} is typing...`;
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => ($("typing").textContent = ""), 2000);
+});
 
     socket.on("history", (list) => {
-  list.forEach((m) => addMessage(`${m.username}: ${m.text}`));
+  list.forEach((m) => {
+    const time = new Date(m.created_at.replace(" ", "T") + "Z").toLocaleTimeString();
+    addMessage(`[${time}] ${m.username}: ${m.text}`);
+  });
 });
     socket.on("users", (list) => {
       $("userList").innerHTML = "";
